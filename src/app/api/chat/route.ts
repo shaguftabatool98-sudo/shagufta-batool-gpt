@@ -1,76 +1,46 @@
-"use server";
-import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from "@google/genai";
+import { NextRequest, NextResponse } from "next/server";
 
-// POST /api/chat - Handle chat messages with secure API key access
 export async function POST(request: NextRequest) {
   try {
-    const { message, context, apiKey, selectedProvider } = await request.json();
-    
+    const body = await request.json();
+    const message = body.message;
+
     if (!message) {
       return NextResponse.json(
-        { error: 'Message is required' },
+        { error: "Please write a message." },
         { status: 400 }
-      );
-    }
-    
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: 'API key not provided. Please add it using the settings dialog' },
-        { status: 400 }
-        
       );
     }
 
-    // Use the selected provider
-    try {
-      if (selectedProvider === 'gemini') {
-        // Use Google Generative AI for Gemini with streaming
-        const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ 
-          model: 'gemini-3.1-flash-lite',
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 1000,
-          }
-        });
-        
-        // Combine context and message
-        const fullMessage = context 
-          ? `Context: ${context}\n\nUser Message: ${message}`
-          : message;
-        
-        // Generate content without streaming
-        const result = await model.generateContent(fullMessage);
-        const response_text = result.response.text();
-        
-        return NextResponse.json({
-          message: response_text,
-          timestamp: new Date().toISOString(),
-          provider: 'gemini-2.5-flash',
-          model: 'gemini-2.5-flash'
-        });
-      } else {
-        // OpenAI implementation would go here
-        return NextResponse.json({
-          message: 'OpenAI integration not implemented yet. Please select Gemini.',
-          timestamp: new Date().toISOString(),
-          provider: 'openai',
-          model: 'gpt-3.5-turbo'
-        });
-      }
-    } catch (error) {
+    const apiKey = process.env.GEMINI_API_KEY;
+
+    if (!apiKey) {
       return NextResponse.json(
-        { 
-          error: `Failed to get response from ${selectedProvider}. Please check your API key and try again.`,
-          details: error instanceof Error ? error.message : 'Unknown error'
-        },
+        { error: "API key is missing." },
         { status: 500 }
       );
     }
-  } catch {
+
+    const ai = new GoogleGenAI({ apiKey });
+
+    const response = await ai.models.generateContent({
+     model: "gemini-3-flash-preview",
+      contents: message,
+      config: {
+        systemInstruction:
+          "You are Shagufta Batool GPT, a helpful general AI assistant. Answer questions clearly and accurately in Urdu or English, matching the user's language. Help with education, writing, translation, daily life, technology, business ideas, and general knowledge. If you are unsure, say so. For medical, legal, or financial decisions, encourage the user to consult a qualified professional.",
+      },
+    });
+
+    return NextResponse.json({
+      message: response.text || "I could not create a reply.",
+    });
+  } catch (error) {
+    console.error(error);
+
     return NextResponse.json(
-      { error: 'Failed to process message' },
+      { error: "Something went wrong while contacting Gemini." },
       { status: 500 }
     );
   }
